@@ -1,4 +1,3 @@
-using Microsoft.AspNetCore.Http.Features;
 using Microsoft.EntityFrameworkCore;
 using Models;
 
@@ -8,24 +7,36 @@ public static class InventoryEndpoints
 {
     public static IEndpointRouteBuilder MapInventoryEndpoints(this IEndpointRouteBuilder app)
     {
-        app.MapGet("api/inventory", async (LogiTrackContext context) =>
+        app.MapGet("/api/inventory", async (LogiTrackContext context) =>
         {
-            return await context.InventoryItems.AsNoTracking().Select(item=> item.DisplayInfo()).ToListAsync();
+            var items = await context.InventoryItems.AsNoTracking().ToListAsync();
+            return Results.Ok(items);
         });
 
-        app.MapPost("api/inventory", async (InventoryItem item, LogiTrackContext context) =>
+        app.MapPost("/api/inventory", async (InventoryItem item, LogiTrackContext context) =>
         {
-            if(item is not null)
-                await context.InventoryItems.AddAsync(item);
+            if (item is null)
+                return Results.BadRequest();
+
+            await context.InventoryItems.AddAsync(item);
+            await context.SaveChangesAsync();
+
+            return Results.Created($"/api/inventory/{item.ItemId}", item);
         });
 
-        app.MapDelete("app/inventory/{id:int}", async (int id, LogiTrackContext context) =>
+        app.MapDelete("/api/inventory/{id:int}", async (int id, LogiTrackContext context) =>
         {
-            var item = await context.InventoryItems.FirstOrDefaultAsync(item=> item.ItemId == id);
-            if(item is not null)
-                context.InventoryItems.Remove(item);
+            var item = await context.InventoryItems.FirstOrDefaultAsync(i => i.ItemId == id);
+
+            if (item is null)
+                return Results.NotFound();
+
+            context.InventoryItems.Remove(item);
+            await context.SaveChangesAsync();
+
+            return Results.NoContent();
         });
-        
+
         return app;
     }
 }

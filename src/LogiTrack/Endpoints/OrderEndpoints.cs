@@ -1,45 +1,52 @@
-using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Models;
 
 namespace Endpoints;
 
-public class OrderEndpoints
+public static class OrderEndpoints
 {
-    public IEndpointRouteBuilder MapOrderEndpoints(IEndpointRouteBuilder app)
+    public static IEndpointRouteBuilder MapOrderEndpoints(this IEndpointRouteBuilder app)
     {
         app.MapGet("/api/orders", async (LogiTrackContext context) =>
         {
-            return await context.Orders
-            .AsNoTracking()
-            .Select(order => order.GetOrderSummary())
-            .ToListAsync();
+            var orders = await context.Orders.AsNoTracking().ToListAsync();
+            return Results.Ok(orders);
         });
 
-        app.MapGet("/api/orders/{id:int}", async (LogiTrackContext context, int id) =>
+        app.MapGet("/api/orders/{id:int}", async (int id, LogiTrackContext context) =>
         {
-           await context.Orders
-           .AsNoTracking()
-           .Include(order=>order.InventoryItems)
-           .Select(order=> order.GetOrderSummary())
-           .ToListAsync();
+            var order = await context.Orders
+                .AsNoTracking()
+                .Include(o => o.InventoryItems)
+                .FirstOrDefaultAsync(o => o.OrderId == id);
+
+            return order is null ? Results.NotFound() : Results.Ok(order);
         });
 
-        app.MapPost("/api/orders", async (LogiTrackContext context, Order order) =>
+        app.MapPost("/api/orders", async (Order order, LogiTrackContext context) =>
         {
-            if(order is not null)
-                await context.Orders.AddAsync(order);   
+            if (order is null)
+                return Results.BadRequest();
+
+            await context.Orders.AddAsync(order);
+            await context.SaveChangesAsync();
+
+            return Results.Created($"/api/orders/{order.OrderId}", order);
         });
 
-        app.MapDelete("api/orders/{id:int}", async (LogiTrackContext context, int id) =>
+        app.MapDelete("/api/orders/{id:int}", async (int id, LogiTrackContext context) =>
         {
-            var order = await context.Orders.
-            FirstOrDefaultAsync(order => order.OrderId == id);
-            
-            if(order is not null)
-                context.Remove(order);
+            var order = await context.Orders.FirstOrDefaultAsync(o => o.OrderId == id);
+
+            if (order is null)
+                return Results.NotFound();
+
+            context.Orders.Remove(order);
+            await context.SaveChangesAsync();
+
+            return Results.NoContent();
         });
-        
+
         return app;
     }
 }
