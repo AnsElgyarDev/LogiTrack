@@ -10,7 +10,7 @@ public static class InventoryEndpoints
     {
         app.MapGet("api/inventory", async (LogiTrackContext context) =>
         {
-            return await context.InventoryItems.Select(item=> item.DisplayInfo()).ToListAsync();
+            return await context.InventoryItems.AsNoTracking().Select(item=> item.DisplayInfo()).ToListAsync();
         });
 
         app.MapPost("api/inventory", async (InventoryItem item, LogiTrackContext context) =>
